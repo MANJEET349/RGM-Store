@@ -1,0 +1,92 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>RGM Store — Product</title>
+  <link rel="stylesheet" href="styles.css"/>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <h1><a href="index.html" class="home-link">RGM Store</a></h1>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div id="product-root"></div>
+  </main>
+
+  <footer class="wrap">
+    <small>© RGM Store</small>
+  </footer>
+
+  <script>
+    const SELLER_WA = '919335825767';
+
+    function getParam(name){
+      const u = new URL(location.href);
+      return u.searchParams.get(name);
+    }
+    function escapeHtml(s){
+      return String(s).replace(/[&<>"']/g, function(m){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[m]; });
+    }
+
+    async function loadProducts() {
+      const local = localStorage.getItem('rgm_products');
+      if (local) return JSON.parse(local);
+      const res = await fetch('products.json');
+      return await res.json();
+    }
+
+    async function renderProduct(){
+      const id = getParam('id');
+      if(!id){
+        document.getElementById('product-root').innerHTML = '<p>Product id missing.</p>';
+        return;
+      }
+      try{
+        const products = await loadProducts();
+        const p = products.find(x => String(x.id) === String(id));
+        if(!p){
+          document.getElementById('product-root').innerHTML = '<p>Product not found.</p>';
+          return;
+        }
+        document.title = p.name + ' — RGM Store';
+        const waText = encodeURIComponent('Hi, I want to buy ' + p.name + ' (₹' + p.price + '). Link: ' + location.href);
+        const waLink = `https://wa.me/${SELLER_WA}?text=${waText}`;
+        document.getElementById('product-root').innerHTML = `
+          <div class="product-single">
+            <img src="${p.image || 'https://via.placeholder.com/600x400?text=No+Image'}" alt="${escapeHtml(p.name)}" />
+            <div class="product-info">
+              <h2>${escapeHtml(p.name)}</h2>
+              <div class="price">₹${Number(p.price).toFixed(2)}</div>
+              <p class="long">${escapeHtml(p.description || '')}</p>
+              <div class="actions">
+                <a class="btn buy" id="buyBtn" href="${waLink}" target="_blank">Buy via WhatsApp</a>
+                <a class="btn ghost" id="shareBtn">Copy Link</a>
+              </div>
+            </div>
+          </div>
+        `;
+
+        document.getElementById('shareBtn').onclick = async () => {
+          const link = location.href;
+          try{
+            await navigator.clipboard.writeText(link);
+            alert('Link copied to clipboard. Paste to send.');
+          }catch(e){
+            prompt('Copy this link:', link);
+          }
+        };
+
+      }catch(e){
+        document.getElementById('product-root').innerText = 'Failed to load product.';
+        console.error(e);
+      }
+    }
+
+    renderProduct();
+  </script>
+</body>
+</html>

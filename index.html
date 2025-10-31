@@ -1,0 +1,79 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>RGM Store — Organic Product</title>
+  <link rel="stylesheet" href="styles.css"/>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <h1>RGM Store — Organic Product</h1>
+      <nav style="margin-top:8px">
+        <a href="index.html">Home</a> |
+        <a href="admin.html">Admin (Add Products)</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <h2>Products</h2>
+    <div id="product-list" class="grid"></div>
+    <div id="empty" style="display:none">No products available.</div>
+  </main>
+
+  <footer class="wrap">
+    <small>© RGM Store</small>
+  </footer>
+
+  <script>
+    // Seller WhatsApp number (no plus, country code included)
+    const SELLER_WA = '919335825767';
+
+    // Helper: load products from localStorage or fallback to products.json
+    async function loadProducts() {
+      try {
+        const local = localStorage.getItem('rgm_products');
+        if (local) {
+          return JSON.parse(local);
+        }
+        const res = await fetch('products.json');
+        return await res.json();
+      } catch(e) {
+        console.error(e);
+        return [];
+      }
+    }
+
+    function escapeHtml(s){
+      return String(s).replace(/[&<>"']/g, function(m){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[m]; });
+    }
+
+    (async function render(){
+      const products = await loadProducts();
+      const list = document.getElementById('product-list');
+      if(!products || products.length === 0){
+        document.getElementById('empty').style.display = 'block';
+        return;
+      }
+      products.forEach(p => {
+        const card = document.createElement('div');
+        card.className = 'card';
+        const waLink = `https://wa.me/${SELLER_WA}?text=${encodeURIComponent('Hi, I want to buy ' + p.name + ' (₹' + p.price + '). Product link: ' + window.location.origin + '/product.html?id=' + p.id)}`;
+        card.innerHTML = `
+          <img src="${p.image || 'https://via.placeholder.com/400x250?text=No+Image'}" alt="${escapeHtml(p.name)}"/>
+          <h3>${escapeHtml(p.name)}</h3>
+          <div class="price">₹${Number(p.price).toFixed(2)}</div>
+          <p class="desc">${escapeHtml(p.short || '')}</p>
+          <div class="actions">
+            <a href="product.html?id=${encodeURIComponent(p.id)}" class="btn">View</a>
+            <a href="${waLink}" target="_blank" class="btn ghost">Buy via WhatsApp</a>
+          </div>
+        `;
+        list.appendChild(card);
+      });
+    })();
+  </script>
+</body>
+</html>
