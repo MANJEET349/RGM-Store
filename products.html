@@ -1,0 +1,190 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>RGM Store — Product</title>
+  <link rel="stylesheet" href="styles.css"/>
+  <style>
+    /* small modal styles */
+    .modal-backdrop{position:fixed;inset:0;background:rgba(0,0,0,0.5);display:flex;align-items:center;justify-content:center;z-index:9999}
+    .modal{background:#fff;padding:16px;border-radius:8px;max-width:520px;width:100%;box-shadow:0 8px 30px rgba(0,0,0,0.2)}
+    .modal h3{margin:0 0 8px}
+    .form-row{display:flex;gap:8px;margin-bottom:8px}
+    .form-row input, .form-row textarea{flex:1;padding:8px;border:1px solid #ddd;border-radius:6px}
+    .modal .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
+    .small-btn{padding:8px 12px;border-radius:6px;border:none;background:#1F9D55;color:#fff;cursor:pointer}
+    .small-btn.ghost{background:transparent;color:#1F9D55;border:1px solid #1F9D55}
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <h1><a href="index.html" class="home-link">RGM Store</a></h1>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div id="product-root"></div>
+  </main>
+
+  <footer class="wrap">
+    <small>© RGM Store</small>
+  </footer>
+
+  <script>
+    // SELLER WhatsApp number (no +): keep as digits only (country code + number)
+    const SELLER_WA = '919335825767';
+
+    function getParam(name){
+      const u = new URL(location.href);
+      return u.searchParams.get(name);
+    }
+    function safeText(s){
+      // basic sanitizer for building message — encodeURIComponent is used too
+      if (s === null || s === undefined) return '';
+      return String(s).replace(/\\s+/g,' ').trim();
+    }
+
+    async function loadProducts() {
+      const local = localStorage.getItem('rgm_products');
+      if (local) {
+        try { return JSON.parse(local); } catch(e){ /* fallthrough */ }
+      }
+      const res = await fetch('products.json');
+      return await res.json();
+    }
+
+    // create modal DOM
+    function openCheckoutModal(product){
+      // if modal already open, return
+      if (document.getElementById('checkoutModal')) return;
+
+      const backdrop = document.createElement('div');
+      backdrop.className = 'modal-backdrop';
+      backdrop.id = 'checkoutModal';
+
+      const modal = document.createElement('div');
+      modal.className = 'modal';
+      modal.innerHTML = `
+        <h3>Buy: ${escapeHtml(product.name)}</h3>
+        <div>
+          <div style="color:#666;margin-bottom:8px">Price: ₹${Number(product.price).toFixed(2)}</div>
+          <div class="form-row">
+            <input id="buyerName" placeholder="Your name" required />
+            <input id="buyerPhone" placeholder="Phone (with country code, e.g. +91XXXXXXXXXX)" required />
+          </div>
+          <div style="margin-bottom:8px">
+            <textarea id="buyerAddress" placeholder="Full delivery address (house, area, city, pin code)" rows="3" style="width:100%;padding:8px;border-radius:6px;border:1px solid #ddd"></textarea>
+          </div>
+          <div class="form-row">
+            <input id="buyerQty" type="number" value="1" min="1" style="width:120px" />
+            <div style="flex:1"></div>
+          </div>
+          <div class="actions">
+            <button id="cancelCheckout" class="small-btn ghost">Cancel</button>
+            <button id="confirmCheckout" class="small-btn">Continue to WhatsApp</button>
+          </div>
+        </div>
+      `;
+      backdrop.appendChild(modal);
+      document.body.appendChild(backdrop);
+
+      document.getElementById('cancelCheckout').onclick = () => {
+        backdrop.remove();
+      };
+      document.getElementById('confirmCheckout').onclick = () => {
+        const name = safeText(document.getElementById('buyerName').value);
+        const phone = safeText(document.getElementById('buyerPhone').value);
+        const address = safeText(document.getElementById('buyerAddress').value);
+        const qty = Number(document.getElementById('buyerQty').value) || 1;
+
+        if(!name || !phone || !address){
+          alert('Please enter name, phone and address.');
+          return;
+        }
+
+        // Build message
+        const msg = [
+          'Hi, I want to buy from RGM Store.',
+          'Product: ' + product.name + ' (₹' + product.price + ')',
+          'Quantity: ' + qty,
+          'Buyer name: ' + name,
+          'Buyer phone: ' + phone,
+          'Delivery address: ' + address,
+          'Product link: ' + location.origin + '/product.html?id=' + encodeURIComponent(product.id)
+        ].join('\\n');
+
+        // Save to local orders (reference)
+        const orders = JSON.parse(localStorage.getItem('rgm_orders') || '[]');
+        orders.push({
+          id: 'ORD-' + Date.now(),
+          productId: product.id,
+          name, phone, address, qty,
+          createdAt: Date.now()
+        });
+        localStorage.setItem('rgm_orders', JSON.stringify(orders));
+
+        // Open WhatsApp
+        const encoded = encodeURIComponent(msg);
+        const waUrl = 'https://wa.me/' + SELLER_WA + '?text=' + encoded;
+        window.open(waUrl, '_blank');
+
+        backdrop.remove();
+      };
+    }
+
+    function escapeHtml(s){
+      return String(s).replace(/[&<>"']/g, function(m){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\\' : '&#39;' })[m]; });
+    }
+
+    // Render product UI
+    (async function renderProduct(){
+      const id = getParam('id');
+      if(!id){
+        document.getElementById('product-root').innerHTML = '<p>Product id missing.</p>';
+        return;
+      }
+      try{
+        const products = await loadProducts();
+        const product = products.find(x => String(x.id) === String(id));
+        if(!product){
+          document.getElementById('product-root').innerHTML = '<p>Product not found.</p>';
+          return;
+        }
+        document.title = product.name + ' — RGM Store';
+        document.getElementById('product-root').innerHTML = `
+          <div class="product-single">
+            <img src="${product.image || 'https://via.placeholder.com/600x400?text=No+Image'}" alt="${escapeHtml(product.name)}" />
+            <div class="product-info">
+              <h2>${escapeHtml(product.name)}</h2>
+              <div class="price">₹${Number(product.price).toFixed(2)}</div>
+              <p class="long">${escapeHtml(product.description || '')}</p>
+              <div class="actions">
+                <button class="btn" id="buyOpen">Buy (WhatsApp)</button>
+                <a class="btn ghost" id="shareBtn">Copy Link</a>
+              </div>
+            </div>
+          </div>
+        `;
+
+        document.getElementById('buyOpen').onclick = () => openCheckoutModal(product);
+
+        document.getElementById('shareBtn').onclick = async () => {
+          const link = location.href;
+          try{
+            await navigator.clipboard.writeText(link);
+            alert('Link copied to clipboard. Paste to send.');
+          }catch(e){
+            prompt('Copy this link:', link);
+          }
+        };
+
+      }catch(e){
+        document.getElementById('product-root').innerText = 'Failed to load product.';
+        console.error(e);
+      }
+    })();
+  </script>
+</body>
+</html>
